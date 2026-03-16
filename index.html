@@ -1,0 +1,2881 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TV-Edit</title>
+    <style>
+      :root {
+        --bg: #f4efe6;
+        --panel: #fffdf8;
+        --panel-alt: #f6efe1;
+        --text: #1f2937;
+        --muted: #6b7280;
+        --border: #e6dccb;
+        --accent: #1d4ed8;
+        --danger: #dc2626;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          "IBM Plex Sans",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Helvetica,
+          Arial,
+          sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(
+            circle at top right,
+            rgba(29, 78, 216, 0.08),
+            transparent 28%
+          ),
+          linear-gradient(180deg, #fbf7ef 0%, var(--bg) 48%, #ede6d9 100%);
+      }
+
+      .app {
+        min-height: 100vh;
+        max-width: 1480px;
+        margin: 0 auto;
+        padding: 18px 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        padding: 10px 12px;
+        border: 1px solid rgba(230, 220, 203, 0.85);
+        border-radius: 16px;
+        background: rgba(255, 253, 248, 0.88);
+        backdrop-filter: blur(18px);
+        box-shadow: 0 10px 34px rgba(64, 44, 14, 0.07);
+      }
+
+      .title {
+        margin: 0;
+        font-family:
+          "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+        font-size: 1.7rem;
+        letter-spacing: 0.02em;
+      }
+
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        box-shadow: 0 18px 44px rgba(75, 52, 21, 0.06);
+      }
+
+      .drop-zone {
+        min-height: 260px;
+        padding: 20px;
+        display: grid;
+        place-items: center;
+        border: 2px dashed var(--border);
+        background: #fff;
+        color: var(--muted);
+        cursor: pointer;
+        text-align: center;
+      }
+
+      .drop-zone.drag-over {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: #eef2ff;
+      }
+
+      .importing {
+        padding: 20px;
+      }
+
+      .progress-row {
+        margin-top: 8px;
+        display: flex;
+        justify-content: space-between;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .progress {
+        height: 10px;
+        border-radius: 999px;
+        background: #e5e7eb;
+        overflow: hidden;
+      }
+
+      .progress > span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        width: 0;
+        transition: width 180ms linear;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(360px, 440px) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      .preview,
+      .transcript {
+        min-height: 0;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .preview {
+        position: sticky;
+        top: 88px;
+        max-height: calc(100vh - 112px);
+        overflow: auto;
+      }
+
+      .transcript {
+        max-height: calc(100vh - 112px);
+        overflow: hidden;
+      }
+
+      video,
+      canvas {
+        display: block;
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #000;
+      }
+
+      audio {
+        display: block;
+        width: 100%;
+        border-radius: 8px;
+        margin-top: -0.7rem;
+        height: 2rem;
+      }
+
+      .wave-canvas {
+        height: 240px;
+      }
+
+      .transcript-words {
+        line-height: 2;
+        user-select: none;
+        -webkit-user-select: none;
+        overflow: auto;
+        min-height: 0;
+        padding-right: 6px;
+      }
+
+      .word {
+        display: inline-block;
+        margin-right: 6px;
+        padding: 1px 4px;
+        border-radius: 6px;
+        color: var(--fg);
+        cursor: pointer;
+        transition:
+          background 80ms,
+          color 80ms,
+          box-shadow 80ms;
+      }
+
+      .word:hover {
+        background: #f3f4f6;
+      }
+
+      .word.active-word {
+        background: #eef2ff;
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .word.cut {
+        color: #9f1239;
+        background: #fff1f2;
+        box-shadow: inset 0 0 0 1px #fecdd3;
+        text-decoration: line-through;
+        text-decoration-thickness: 2px;
+        opacity: 1;
+      }
+
+      .segment-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 4px 8px;
+        margin: 6px 0 2px;
+        background: var(--panel-alt);
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.75rem;
+        color: var(--muted);
+        cursor: pointer;
+        transition:
+          background 80ms,
+          opacity 150ms;
+      }
+
+      .segment-header:first-child {
+        margin-top: 0;
+      }
+
+      .segment-header:hover {
+        background: #e5e7eb;
+      }
+
+      .segment-header.all-cut {
+        opacity: 0.45;
+      }
+
+      .footer-actions {
+        display: none;
+      }
+
+      .btn {
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.88);
+        border-radius: 999px;
+        padding: 9px 14px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .btn:hover {
+        background: #fff;
+      }
+
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      .btn.primary:hover {
+        background: #1e40af;
+      }
+
+      .btn.danger {
+        background: #fff;
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .field input[type="text"],
+      .field input[type="password"],
+      .field input[type="number"] {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        min-width: 260px;
+        font-size: 0.85rem;
+      }
+
+      .vis-settings {
+        margin-top: 2px;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+        display: grid;
+        gap: 10px;
+        padding: 1rem;
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      .error {
+        color: var(--danger);
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 0.9rem;
+      }
+
+      .file-info {
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin: 0 0 8px 0;
+      }
+
+      .preview-toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin: 0 0 8px 0;
+      }
+
+      .preview-gate {
+        border: 1px dashed var(--border);
+        border-radius: 16px;
+        padding: 18px;
+        background: linear-gradient(180deg, #fffaf0 0%, #fffdf8 100%);
+        display: grid;
+        gap: 10px;
+      }
+
+      .preview-stage {
+        position: relative;
+        display: grid;
+        gap: 10px;
+        align-content: start;
+      }
+
+      .preview-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        display: grid;
+        place-items: center;
+        background: rgba(255, 253, 248, 0.72);
+        backdrop-filter: blur(6px);
+        border-radius: 12px;
+      }
+
+      .preview-overlay-card {
+        display: grid;
+        gap: 10px;
+        justify-items: center;
+        padding: 18px 20px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid var(--border);
+        box-shadow: 0 16px 34px rgba(64, 44, 14, 0.08);
+      }
+
+      .spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 999px;
+        border: 2px solid rgba(29, 78, 216, 0.18);
+        border-top-color: var(--accent);
+        animation: spin 0.9s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .transcript-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .transcript-meta {
+        display: grid;
+        gap: 4px;
+      }
+
+      .field-stack {
+        display: grid;
+        gap: 6px;
+      }
+
+      .field-stack span {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .field-stack input[type="number"],
+      .field-stack select {
+        min-width: 0;
+        width: 100%;
+      }
+
+      .transcript-toolbar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .transcript-toolbar .btn {
+        font-size: 0.8rem;
+        padding: 4px 10px;
+      }
+
+      select {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 4px 8px;
+        background: #fff;
+      }
+
+      @media (max-width: 900px) {
+        .app {
+          padding: 12px;
+        }
+
+        .header {
+          position: static;
+        }
+
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .preview,
+        .transcript {
+          position: static;
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="header">
+        <h1 class="title">TV-Edit</h1>
+        <div class="controls">
+          <span class="muted" style="font-size: 0.85rem"
+            >Local WhisperX backend</span
+          >
+          <label class="field" v-if="state === 'editing'">
+            <input type="checkbox" v-model="hideCuts" />
+            <span>Hide cuts</span>
+          </label>
+          <button
+            class="btn primary"
+            v-if="state === 'editing'"
+            @click="startExport"
+          >
+            {{ mode === 'video' ? 'Export Video' : 'Export Waveform Video' }}
+          </button>
+          <button class="btn danger" v-if="state !== 'empty'" @click="resetApp">
+            Reset
+          </button>
+        </div>
+      </header>
+
+      <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+
+      <section
+        v-if="state === 'empty'"
+        class="drop-zone panel"
+        :class="{ 'drag-over': isDragOver }"
+        @dragover.prevent="isDragOver = true"
+        @dragleave.prevent="isDragOver = false"
+        @drop.prevent="onDrop"
+        @click="openFilePicker"
+      >
+        <div>
+          <p><strong>Drop a video or audio file</strong></p>
+          <p class="muted">Supports up to 2 hours of media. Click to browse.</p>
+        </div>
+        <input
+          ref="fileInput"
+          type="file"
+          accept="video/*,audio/*"
+          hidden
+          @change="onFilePicked"
+        />
+      </section>
+
+      <section
+        v-else-if="state === 'importing' || state === 'exporting'"
+        class="importing panel"
+      >
+        <h2>
+          {{ state === 'importing' ? 'Importing media' : 'Exporting media' }}
+        </h2>
+        <div class="progress">
+          <span :style="{ width: importProgress.percent + '%' }"></span>
+        </div>
+        <div class="progress-row">
+          <span>{{ importProgress.step }}</span>
+          <span>{{ Math.round(importProgress.percent) }}%</span>
+        </div>
+      </section>
+
+      <template v-else-if="state === 'editing'">
+        <section class="workspace">
+          <article class="panel preview">
+            <h3>{{ mode === 'video' ? 'Video Preview' : 'Audio Preview' }}</h3>
+            <p class="file-info">
+              {{ originalFileName }} &mdash; {{ formatDuration(mediaDuration) }}
+            </p>
+            <div class="preview-toolbar">
+              <span
+                class="muted"
+                style="font-size: 0.8rem"
+                v-if="previewRenderState === 'ready'"
+              >
+                Preview follows export segments
+              </span>
+              <span
+                class="muted"
+                style="font-size: 0.8rem"
+                v-else-if="previewRenderState === 'rendering'"
+              >
+                Updating cut preview…
+              </span>
+            </div>
+
+            <div v-if="!renderedPreviewUrl" class="preview-gate">
+              <strong
+                >{{ previewRenderState === 'rendering' ? 'Rendering preview' :
+                'Preparing preview' }}</strong
+              >
+              <p class="muted" style="margin: 0">
+                Playback unlocks as soon as the cut preview finishes rendering.
+                This uses the same segment plan as export.
+              </p>
+              <div
+                class="spinner"
+                v-if="previewRenderState === 'rendering'"
+              ></div>
+            </div>
+
+            <div v-else-if="renderedPreviewUrl" class="preview-stage">
+              <video
+                v-if="mode === 'video'"
+                ref="videoEl"
+                :src="currentPreviewUrl"
+                controls
+                @timeupdate="handlePlaybackTick"
+                @play="onPlay"
+              ></video>
+
+              <template v-else>
+                <canvas ref="waveCanvas" class="wave-canvas"></canvas>
+                <audio
+                  ref="audioEl"
+                  :src="currentPreviewUrl"
+                  controls
+                  @timeupdate="handlePlaybackTick"
+                  @play="onPlay"
+                ></audio>
+              </template>
+
+              <div
+                v-if="previewRenderState === 'rendering'"
+                class="preview-overlay"
+              >
+                <div class="preview-overlay-card">
+                  <div class="spinner"></div>
+                  <span class="muted">Updating cut preview…</span>
+                </div>
+              </div>
+
+              <div class="vis-settings panel">
+                <strong>Visualizer Settings</strong>
+                <label class="field">
+                  <span>Style</span>
+                  <select v-model="visualizer.style">
+                    <option value="bars">Bars</option>
+                    <option value="line">Line</option>
+                    <option value="filled">Filled</option>
+                    <option value="radial">Radial</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Wave color</span>
+                  <input type="color" v-model="visualizer.color" />
+                </label>
+                <label class="field">
+                  <span>Background color</span>
+                  <input type="color" v-model="visualizer.bgColor" />
+                </label>
+                <label class="field">
+                  <span>Background image</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    @change="onBgImagePicked"
+                  />
+                  <button
+                    v-if="visualizer.bgImage"
+                    class="btn"
+                    style="font-size: 0.75rem; padding: 2px 8px"
+                    @click="clearBgImage"
+                  >
+                    Clear
+                  </button>
+                </label>
+                <div v-if="visualizer.style === 'radial'" class="field-stack">
+                  <span>Radial radius</span>
+                  <input
+                    type="number"
+                    min="0.1"
+                    max="0.48"
+                    step="0.01"
+                    v-model.number="visualizer.radialRadius"
+                  />
+                </div>
+                <div v-if="visualizer.style === 'radial'" class="field-stack">
+                  <span>Radial line width</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    step="0.5"
+                    v-model.number="visualizer.radialLineWidth"
+                  />
+                </div>
+                <div v-if="visualizer.style === 'radial'" class="field-stack">
+                  <span>Radial amplitude</span>
+                  <input
+                    type="number"
+                    min="0.05"
+                    max="0.45"
+                    step="0.01"
+                    v-model.number="visualizer.radialAmplitude"
+                  />
+                </div>
+                <div v-if="visualizer.style === 'radial'" class="field-stack">
+                  <span>Radial smoothing</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="0.95"
+                    step="0.01"
+                    v-model.number="visualizer.radialSmoothing"
+                  />
+                </div>
+                <p
+                  v-if="visualizer.style === 'radial'"
+                  class="muted"
+                  style="margin: 0; font-size: 0.8rem"
+                >
+                  Radial styling applies to the browser visualizer preview.
+                  Export falls back to line mode for now.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel transcript">
+            <div class="transcript-head">
+              <div class="transcript-meta">
+                <h3 style="margin: 0">Transcript</h3>
+                <span class="muted" style="font-size: 0.8rem">
+                  {{ activeWordCount }}/{{ words.length }} words kept
+                </span>
+              </div>
+              <span class="muted" style="font-size: 0.8rem"
+                >{{ cutPlan.strategy }}</span
+              >
+            </div>
+            <div class="transcript-toolbar" v-if="words.length">
+              <label class="field">
+                <span>Mode</span>
+                <select v-model="interactionMode">
+                  <option value="cut">Cut</option>
+                  <option value="select">Select</option>
+                </select>
+              </label>
+              <button class="btn" @click="selectAll(true)">Restore all</button>
+              <button class="btn" @click="selectAll(false)">Cut all</button>
+              <label class="field">
+                <span>Padding</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  style="min-width: 88px"
+                  v-model.number="cutPaddingS"
+                />
+                <span class="muted" style="font-size: 0.8rem">seconds</span>
+              </label>
+            </div>
+            <p class="muted" v-if="!words.length">No transcript yet.</p>
+            <div class="transcript-words" @mouseup="onWordMouseUp">
+              <template v-for="seg in wordSegments" :key="seg.label">
+                <div
+                  class="segment-header"
+                  :class="{ 'all-cut': segmentActiveCount(seg) === 0 }"
+                  v-show="!hideCuts || segmentActiveCount(seg) > 0"
+                  @click="toggleSegment(seg)"
+                >
+                  <span>{{ seg.label }}</span>
+                  <span
+                    >{{ segmentActiveCount(seg) }}/{{ seg.words.length }}</span
+                  >
+                </div>
+                <span
+                  v-for="w in seg.words"
+                  :key="w.idx"
+                  v-show="!hideCuts || words[w.idx].active"
+                  class="word"
+                  :class="{
+                    cut: !words[w.idx].active,
+                    'active-word': isCurrentWord(words[w.idx])
+                  }"
+                  :title="`${words[w.idx].active ? 'KEEP' : 'CUT'} ${fmtTime(words[w.idx].start)}-${fmtTime(words[w.idx].end)}`"
+                  @click="onWordClick(words[w.idx], w.idx, $event)"
+                  @mousedown.prevent="onWordMouseDown(w.idx, $event)"
+                  @mousemove="onWordMouseMove(w.idx)"
+                  >{{ words[w.idx].word }}</span
+                >
+              </template>
+            </div>
+          </article>
+        </section>
+      </template>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="lib/ffmpeg.js"></script>
+    <script src="lib/index.js"></script>
+    <script>
+      const { createApp, nextTick } = Vue;
+
+      // ── IndexedDB helpers for media blob persistence ──────────
+      function openMediaDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open("tv-edit-db", 2);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("media")) {
+              db.createObjectStore("media");
+            }
+            if (!db.objectStoreNames.contains("assets")) {
+              db.createObjectStore("assets");
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function saveMediaBlob(blob) {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("media", "readwrite");
+          tx.objectStore("media").put(blob, "current");
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        });
+      }
+
+      async function loadMediaBlob() {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("media", "readonly");
+          const req = tx.objectStore("media").get("current");
+          req.onsuccess = () => {
+            db.close();
+            resolve(req.result || null);
+          };
+          req.onerror = () => {
+            db.close();
+            reject(req.error);
+          };
+        });
+      }
+
+      async function clearMediaDB() {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(["media", "assets"], "readwrite");
+          tx.objectStore("media").clear();
+          tx.objectStore("assets").clear();
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        });
+      }
+
+      async function saveAssetBlob(key, blob) {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("assets", "readwrite");
+          tx.objectStore("assets").put(blob, key);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        });
+      }
+
+      async function loadAssetBlob(key) {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("assets", "readonly");
+          const req = tx.objectStore("assets").get(key);
+          req.onsuccess = () => {
+            db.close();
+            resolve(req.result || null);
+          };
+          req.onerror = () => {
+            db.close();
+            reject(req.error);
+          };
+        });
+      }
+
+      async function deleteAssetBlob(key) {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("assets", "readwrite");
+          tx.objectStore("assets").delete(key);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        });
+      }
+
+      const MAX_DURATION_S = 7200;
+      const CHUNK_DURATION_S = 600;
+      const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+      const DEFAULT_SEGMENT_PAD_S = 0.05;
+      const PREVIEW_SKIP_EPSILON_S = 0.04;
+      const ANALYSIS_MAX_DURATION_S = 900;
+      const SNAP_RMS_WINDOW_S = 0.02;
+      const SNAP_STEP_S = 0.005;
+      const SNAP_START_WINDOW_BEFORE_S = 0.08;
+      const SNAP_START_WINDOW_AFTER_S = 0.04;
+      const SNAP_END_WINDOW_BEFORE_S = 0.05;
+      const SNAP_END_WINDOW_AFTER_S = 0.18;
+      const SNAP_END_TARGET_OFFSET_S = 0.08;
+
+      function getFFmpeg() {
+        if (typeof FFmpegWASM === "undefined")
+          throw new Error(
+            "FFmpeg WASM failed to load. Are you serving via serve.sh?",
+          );
+        return FFmpegWASM;
+      }
+      function getFFmpegUtil() {
+        if (typeof FFmpegUtil === "undefined")
+          throw new Error(
+            "FFmpeg util failed to load. Are you serving via serve.sh?",
+          );
+        return FFmpegUtil;
+      }
+
+      createApp({
+        data() {
+          return {
+            state: "empty",
+            mode: "video",
+            importProgress: { step: "Idle", percent: 0 },
+            originalFileName: "",
+            originalExt: "",
+            proxyUrl: "",
+            audioBuffer: null,
+            audioUrl: "",
+            words: [],
+            hideCuts: false,
+            interactionMode: "cut",
+            cutPaddingS: DEFAULT_SEGMENT_PAD_S,
+            cutPlan: {
+              segments: [],
+              cutRanges: [],
+              source: "local",
+              strategy: "padding",
+            },
+            renderedPreviewUrl: "",
+            renderedPreviewTimeline: [],
+            previewRenderState: "idle",
+            previewSignature: "",
+            useRenderedPreview: false,
+            currentTime: 0,
+            isDragOver: false,
+            errorMessage: "",
+            ffmpeg: null,
+            selectedFile: null,
+            mediaDuration: 0,
+            _transcriptionPulsePhase: 0,
+            visualizer: {
+              style: "bars",
+              color: "#4f46e5",
+              bgImage: null,
+              bgColor: "#000000",
+              resolution: "1920x1080",
+              radialRadius: 0.28,
+              radialLineWidth: 3,
+              radialAmplitude: 0.18,
+              radialSmoothing: 0.35,
+            },
+          };
+        },
+
+        created() {
+          this._lastClickIdx = null;
+          this._dragStartIdx = -1;
+          this._dragActive = false;
+          this._suppressWordClick = false;
+          this._dragTargetState = true;
+          this._dragOrigStates = null;
+          this._analyser = null;
+          this._audioCtx = null;
+          this._animFrameId = null;
+          this._waveCtx = null;
+          this._bgImageObj = null;
+          this._bgImageUrl = "";
+          this._cutPlanReqId = 0;
+          this._previewRenderTimer = null;
+          this._transcriptionPulseTimer = null;
+        },
+
+        computed: {
+          activeWordCount() {
+            return this.words.filter((w) => w.active).length;
+          },
+          currentPreviewUrl() {
+            return this.renderedPreviewUrl || "";
+          },
+          wordSegments() {
+            const BUCKET = 30;
+            const segs = [];
+            let cur = null;
+            for (let i = 0; i < this.words.length; i++) {
+              const t = this.words[i].start || 0;
+              const bucket = Math.floor(t / BUCKET);
+              if (!cur || cur.bucket !== bucket) {
+                const s = bucket * BUCKET;
+                const e = s + BUCKET;
+                const fmt = (v) => {
+                  const m = Math.floor(v / 60);
+                  const sec = Math.floor(v % 60);
+                  return `${m}:${String(sec).padStart(2, "0")}`;
+                };
+                cur = {
+                  bucket,
+                  label: `${fmt(s)} – ${fmt(e)}`,
+                  startIdx: i,
+                  endIdx: i,
+                  words: [],
+                };
+                segs.push(cur);
+              }
+              cur.endIdx = i;
+              cur.words.push({ word: this.words[i].word, idx: i });
+            }
+            return segs;
+          },
+        },
+
+        watch: {
+          hideCuts() {
+            if (this.state === "editing") this.saveSession();
+          },
+          interactionMode() {
+            if (this.state === "editing") this.saveSession();
+          },
+          cutPaddingS() {
+            this.markRenderedPreviewStale();
+            if (this.state === "editing") this.saveSession();
+            this.refreshCutPlan();
+            this.schedulePreviewRender();
+          },
+          visualizer: {
+            deep: true,
+            handler() {
+              if (this.state === "editing") this.saveSession();
+            },
+          },
+        },
+
+        beforeUnmount() {
+          this.cleanup();
+        },
+
+        methods: {
+          // ── Segment helpers ──────────────────────────────────────
+          fmtTime(value) {
+            const seconds = Math.max(0, Number(value) || 0);
+            return seconds.toFixed(3);
+          },
+
+          isRenderedPreviewActive() {
+            return !!(
+              this.renderedPreviewUrl && this.previewRenderState === "ready"
+            );
+          },
+
+          stopSkipLoop() {
+            if (this._skipRaf) {
+              cancelAnimationFrame(this._skipRaf);
+              this._skipRaf = null;
+            }
+          },
+
+          resetWavePreview() {
+            if (this._animFrameId) {
+              cancelAnimationFrame(this._animFrameId);
+              this._animFrameId = null;
+            }
+            if (this._audioCtx) {
+              this._audioCtx.close().catch(() => {});
+              this._audioCtx = null;
+            }
+            this._analyser = null;
+            this._waveCtx = null;
+          },
+
+          clearRenderedPreview() {
+            if (this.renderedPreviewUrl) {
+              URL.revokeObjectURL(this.renderedPreviewUrl);
+            }
+            this.resetWavePreview();
+            this.renderedPreviewUrl = "";
+            this.renderedPreviewTimeline = [];
+            this.previewSignature = "";
+            this.previewRenderState = "idle";
+            this.useRenderedPreview = false;
+          },
+
+          markRenderedPreviewStale() {
+            this.stopSkipLoop();
+            this.currentTime = 0;
+            if (this.mode === "audio") {
+              this.resetWavePreview();
+            }
+            if (this._previewRenderTimer) {
+              clearTimeout(this._previewRenderTimer);
+              this._previewRenderTimer = null;
+            }
+            this.previewRenderState = this.words.length ? "rendering" : "idle";
+          },
+
+          schedulePreviewRender(delay = 120) {
+            if (!this.words.length) return;
+            if (this._previewRenderTimer) {
+              clearTimeout(this._previewRenderTimer);
+            }
+            this.previewRenderState = "rendering";
+            this._previewRenderTimer = setTimeout(() => {
+              this._previewRenderTimer = null;
+              this.renderCutPreview();
+            }, delay);
+          },
+
+          buildSegmentsSignature(segments) {
+            return JSON.stringify(
+              segments.map((s) => [
+                Number(s.start).toFixed(3),
+                Number(s.end).toFixed(3),
+              ]),
+            );
+          },
+
+          buildPreviewTimeline(segments) {
+            const timeline = [];
+            let previewCursor = 0;
+            for (const segment of segments) {
+              const dur = Math.max(0, segment.end - segment.start);
+              timeline.push({
+                sourceStart: segment.start,
+                sourceEnd: segment.end,
+                previewStart: previewCursor,
+                previewEnd: previewCursor + dur,
+              });
+              previewCursor += dur;
+            }
+            return timeline;
+          },
+
+          mapPreviewTimeToSourceTime(time) {
+            const t = Math.max(0, Number(time) || 0);
+            const timeline = this.renderedPreviewTimeline;
+            if (!timeline.length) return t;
+            for (const segment of timeline) {
+              if (t >= segment.previewStart && t <= segment.previewEnd) {
+                return segment.sourceStart + (t - segment.previewStart);
+              }
+            }
+            if (t < timeline[0].previewStart) return timeline[0].sourceStart;
+            return timeline[timeline.length - 1].sourceEnd;
+          },
+
+          mapSourceTimeToPreviewTime(time) {
+            const t = Math.max(0, Number(time) || 0);
+            const timeline = this.renderedPreviewTimeline;
+            if (!timeline.length) return t;
+            for (const segment of timeline) {
+              if (t < segment.sourceStart) {
+                return segment.previewStart;
+              }
+              if (t >= segment.sourceStart && t <= segment.sourceEnd) {
+                return segment.previewStart + (t - segment.sourceStart);
+              }
+            }
+            return timeline[timeline.length - 1].previewEnd;
+          },
+
+          onCutsChanged() {
+            this.markRenderedPreviewStale();
+            this.saveSession();
+            this.refreshCutPlan();
+            this.schedulePreviewRender();
+          },
+
+          segmentActiveCount(seg) {
+            let n = 0;
+            for (const w of seg.words) {
+              if (this.words[w.idx].active) n++;
+            }
+            return n;
+          },
+
+          toggleSegment(seg) {
+            const allActive = this.segmentActiveCount(seg) === seg.words.length;
+            const newState = !allActive;
+            for (const w of seg.words) {
+              this.words[w.idx].active = newState;
+            }
+            this.onCutsChanged();
+          },
+
+          // ── Helpers ────────────────────────────────────────────
+
+          setProgress(step, percent) {
+            this.importProgress = { step, percent };
+          },
+
+          startProgressPulse(step, startPercent, maxPercent) {
+            this.stopProgressPulse();
+            const start = Date.now();
+            this.setProgress(step, startPercent);
+            this._transcriptionPulsePhase = 0;
+            this._transcriptionPulseTimer = setInterval(() => {
+              const elapsed = Math.floor((Date.now() - start) / 1000);
+              this._transcriptionPulsePhase = (this._transcriptionPulsePhase + 1) % 4;
+              const suffix = ".".repeat(this._transcriptionPulsePhase);
+              const cur = this.importProgress.percent || startPercent;
+              const next = Math.min(maxPercent, cur + 1);
+              this.setProgress(`${step}${suffix} ${elapsed}s`, next);
+            }, 900);
+          },
+
+          stopProgressPulse() {
+            if (this._transcriptionPulseTimer) {
+              clearInterval(this._transcriptionPulseTimer);
+              this._transcriptionPulseTimer = null;
+            }
+          },
+
+          getFileExt(filename) {
+            const dot = filename.lastIndexOf(".");
+            return dot >= 0 ? filename.slice(dot) : "";
+          },
+
+          formatDuration(s) {
+            if (!s || !isFinite(s)) return "--:--";
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const sec = Math.floor(s % 60);
+            if (h > 0)
+              return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+            return `${m}:${String(sec).padStart(2, "0")}`;
+          },
+
+          getMediaDuration(file) {
+            return new Promise((resolve, reject) => {
+              const url = URL.createObjectURL(file);
+              const el = document.createElement(
+                file.type.startsWith("video/") ? "video" : "audio",
+              );
+              el.preload = "metadata";
+              el.onloadedmetadata = () => {
+                URL.revokeObjectURL(url);
+                if (isFinite(el.duration)) resolve(el.duration);
+                else reject(new Error("Could not determine media duration."));
+              };
+              el.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error("Could not read media file."));
+              };
+              el.src = url;
+            });
+          },
+
+          isCurrentWord(w) {
+            return (
+              w.active &&
+              this.currentTime >= w.start &&
+              this.currentTime <= w.end
+            );
+          },
+
+          // ── File input ─────────────────────────────────────────
+
+          openFilePicker() {
+            this.$refs.fileInput?.click();
+          },
+
+          onFilePicked(event) {
+            const [file] = event.target.files || [];
+            if (file) this.importFile(file);
+            event.target.value = "";
+          },
+
+          onDrop(event) {
+            this.isDragOver = false;
+            const [file] = event.dataTransfer?.files || [];
+            if (file) this.importFile(file);
+          },
+
+          detectMode(file) {
+            if (file.type.startsWith("video/")) return "video";
+            if (file.type.startsWith("audio/")) return "audio";
+            const ext = this.getFileExt(file.name).toLowerCase();
+            if ([".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"].includes(ext))
+              return "video";
+            if (
+              [
+                ".mp3",
+                ".wav",
+                ".ogg",
+                ".flac",
+                ".aac",
+                ".m4a",
+                ".wma",
+                ".opus",
+              ].includes(ext)
+            )
+              return "audio";
+            throw new Error(
+              "Unsupported file type. Please drop a video or audio file.",
+            );
+          },
+
+          // ── FFmpeg ─────────────────────────────────────────────
+
+          async ensureFfmpeg() {
+            if (this.ffmpeg) return;
+            const { FFmpeg } = getFFmpeg();
+            const { toBlobURL } = getFFmpegUtil();
+            const ff = new FFmpeg();
+            ff.on("progress", ({ progress }) => {
+              if (this.state === "exporting" && progress > 0) {
+                this.setProgress(
+                  "Rendering...",
+                  Math.min(92, Math.round(progress * 100)),
+                );
+              }
+            });
+            const mt = typeof SharedArrayBuffer !== "undefined";
+            const base = mt
+              ? "https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@0.12.10/dist/esm"
+              : "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+            const loadOpts = {
+              coreURL: await toBlobURL(
+                base + "/ffmpeg-core.js",
+                "text/javascript",
+              ),
+              wasmURL: await toBlobURL(
+                base + "/ffmpeg-core.wasm",
+                "application/wasm",
+              ),
+            };
+            if (mt) {
+              loadOpts.workerURL = await toBlobURL(
+                base + "/ffmpeg-core.worker.js",
+                "text/javascript",
+              );
+            }
+            await ff.load(loadOpts);
+            this.ffmpeg = ff;
+          },
+
+          async ffExec(args) {
+            const code = await this.ffmpeg.exec(args);
+            if (code !== 0)
+              throw new Error("FFmpeg command failed (exit " + code + ").");
+          },
+
+          async ffRead(name) {
+            return await this.ffmpeg.readFile(name);
+          },
+
+          async ffDelete(name) {
+            try {
+              await this.ffmpeg.deleteFile(name);
+            } catch (_) {}
+          },
+
+          // ── Import pipeline ────────────────────────────────────
+
+          async importFile(file) {
+            try {
+              this.errorMessage = "";
+              this.clearRenderedPreview();
+              this.selectedFile = file;
+              this.mode = this.detectMode(file);
+              this.originalFileName = file.name;
+              this.originalExt = this.getFileExt(file.name);
+              this.words = [];
+              this.cutPaddingS = DEFAULT_SEGMENT_PAD_S;
+              this.cutPlan = {
+                segments: [],
+                cutRanges: [],
+                source: "local",
+                strategy: "padding",
+              };
+              this.state = "importing";
+
+              // Step 1: FFmpeg
+              this.setProgress("Loading FFmpeg WASM (~31 MB first time)...", 5);
+              await this.ensureFfmpeg();
+
+              // Duration check
+              this.setProgress("Reading media info...", 10);
+              this.mediaDuration = await this.getMediaDuration(file);
+              if (this.mediaDuration > MAX_DURATION_S) {
+                throw new Error(
+                  "File is " +
+                    Math.round(this.mediaDuration / 60) +
+                    " min — maximum supported is 120 min.",
+                );
+              }
+
+              // Step 2: Write into FFmpeg FS
+              this.setProgress("Ingesting file...", 15);
+              const { fetchFile } = getFFmpegUtil();
+              const origName = "original" + this.originalExt;
+              await this.ffmpeg.writeFile(origName, await fetchFile(file));
+
+              // Step 3: Mode-specific preview
+              if (this.mode === "video") {
+                this.setProgress(
+                  "Creating 480p proxy (this may take a minute)...",
+                  22,
+                );
+                await this.ffExec([
+                  "-i",
+                  origName,
+                  "-vf",
+                  "scale=-2:480",
+                  "-c:v",
+                  "libx264",
+                  "-preset",
+                  "ultrafast",
+                  "-crf",
+                  "28",
+                  "-c:a",
+                  "aac",
+                  "-b:a",
+                  "64k",
+                  "-movflags",
+                  "+faststart",
+                  "proxy.mp4",
+                ]);
+                const proxyData = await this.ffRead("proxy.mp4");
+                this.proxyUrl = URL.createObjectURL(
+                  new Blob([proxyData.buffer], { type: "video/mp4" }),
+                );
+                await this.ffDelete("proxy.mp4");
+              } else {
+                this.setProgress("Preparing audio preview...", 22);
+                this.audioUrl = URL.createObjectURL(file);
+              }
+
+              // Step 4: Extract 16kHz mono WAV for transcription
+              this.setProgress("Extracting audio for transcription...", 35);
+              await this.ffExec([
+                "-i",
+                origName,
+                "-vn",
+                "-acodec",
+                "pcm_s16le",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "audio.wav",
+              ]);
+
+              // Compress if over 25MB
+              let txFile = "audio.wav";
+              let txMime = "audio/wav";
+              const wavData = await this.ffRead("audio.wav");
+              await this.loadAnalysisBufferFromWav(wavData);
+              if (wavData.length > MAX_UPLOAD_BYTES) {
+                this.setProgress("Compressing audio for upload...", 42);
+                await this.ffExec([
+                  "-i",
+                  "audio.wav",
+                  "-c:a",
+                  "libopus",
+                  "-b:a",
+                  "32k",
+                  "audio.ogg",
+                ]);
+                txFile = "audio.ogg";
+                txMime = "audio/ogg";
+                await this.ffDelete("audio.wav");
+              }
+
+              // Step 5+6: Transcribe (chunked if needed)
+              this.setProgress("Transcribing audio...", 50);
+              const txData = await this.ffRead(txFile);
+
+              if (
+                txData.length > MAX_UPLOAD_BYTES ||
+                this.mediaDuration > CHUNK_DURATION_S
+              ) {
+                this.words = await this.transcribeChunked(origName);
+              } else {
+                const blob = new Blob([txData.buffer], { type: txMime });
+                this.words = await this.transcribeSingle(blob, txFile);
+              }
+
+              // Step 7: Cleanup temp transcription artifacts
+              this.setProgress("Finalizing...", 95);
+              await this.ffDelete(txFile);
+
+              this.state = "editing";
+              this.setProgress("Done", 100);
+
+              this.saveSession();
+              await this.saveMediaToIDB();
+              await this.refreshCutPlan();
+              this.schedulePreviewRender(0);
+
+              await nextTick();
+              this.initWaveformIfNeeded();
+            } catch (err) {
+              console.error("Import error:", err);
+              this.errorMessage = err.message || "Import failed.";
+              this.state = "empty";
+            }
+          },
+
+          // ── Transcription ──────────────────────────────────────
+
+          async transcribeSingle(blob, filename) {
+            this.startProgressPulse("Running WhisperX", 52, 90);
+            try {
+              const json = await this.callLocalTranscription(blob, filename);
+              this.setProgress("Parsing transcript...", 91);
+              return this.parseWords(json, 0);
+            } finally {
+              this.stopProgressPulse();
+            }
+          },
+
+          async transcribeChunked(origName) {
+            const numChunks = Math.ceil(this.mediaDuration / CHUNK_DURATION_S);
+            const allWords = [];
+
+            for (let i = 0; i < numChunks; i++) {
+              const offset = i * CHUNK_DURATION_S;
+              const pct = 50 + Math.round((i / numChunks) * 40);
+              this.setProgress(
+                "Transcribing chunk " + (i + 1) + "/" + numChunks + "...",
+                pct,
+              );
+
+              const chunkWav = "chunk_" + i + ".wav";
+              await this.ffExec([
+                "-i",
+                origName,
+                "-vn",
+                "-ss",
+                String(offset),
+                "-t",
+                String(CHUNK_DURATION_S),
+                "-acodec",
+                "pcm_s16le",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                chunkWav,
+              ]);
+
+              let uploadName = chunkWav;
+              let uploadMime = "audio/wav";
+              let chunkData = await this.ffRead(chunkWav);
+
+              if (chunkData.length > MAX_UPLOAD_BYTES) {
+                const chunkOgg = "chunk_" + i + ".ogg";
+                await this.ffExec([
+                  "-i",
+                  chunkWav,
+                  "-c:a",
+                  "libopus",
+                  "-b:a",
+                  "32k",
+                  chunkOgg,
+                ]);
+                await this.ffDelete(chunkWav);
+                uploadName = chunkOgg;
+                uploadMime = "audio/ogg";
+                chunkData = await this.ffRead(chunkOgg);
+              }
+
+              const blob = new Blob([chunkData.buffer], { type: uploadMime });
+              let json;
+              this.startProgressPulse(
+                "Running WhisperX chunk " + (i + 1) + "/" + numChunks,
+                pct,
+                Math.min(92, pct + Math.max(6, Math.round(34 / numChunks))),
+              );
+              try {
+                json = await this.callLocalTranscription(blob, uploadName);
+              } finally {
+                this.stopProgressPulse();
+              }
+              this.setProgress(
+                "Parsing chunk " + (i + 1) + "/" + numChunks + "...",
+                Math.min(93, pct + Math.max(4, Math.round(28 / numChunks))),
+              );
+              allWords.push(...this.parseWords(json, offset));
+              await this.ffDelete(uploadName);
+            }
+
+            return allWords;
+          },
+
+          async callLocalTranscription(blob, filename) {
+            const form = new FormData();
+            form.append("file", blob, filename);
+            const resp = await fetch("/api/transcriptions", {
+              method: "POST",
+              body: form,
+            });
+
+            if (!resp.ok) {
+              let detail = "";
+              try {
+                detail = await resp.text();
+              } catch (_) {}
+              throw new Error(
+                "Transcription failed (" + resp.status + "): " + detail,
+              );
+            }
+
+            return await resp.json();
+          },
+
+          parseWords(json, timeOffset) {
+            const raw = json.words || [];
+            return raw
+              .map((w) => ({
+                word: w.word,
+                start: (w.start ?? 0) + timeOffset,
+                end: (w.end ?? 0) + timeOffset,
+                active: true,
+              }))
+              .filter(
+                (w) =>
+                  w.word &&
+                  Number.isFinite(w.start) &&
+                  Number.isFinite(w.end) &&
+                  w.start > 0 &&
+                  w.end > w.start,
+              );
+          },
+
+          // ── Transcript interaction ─────────────────────────────
+
+          onWordClick(word, idx, event) {
+            if (this._suppressWordClick) {
+              this._suppressWordClick = false;
+              return;
+            }
+            if (this._dragActive) return;
+            if (this.interactionMode === "select") {
+              this._lastClickIdx = idx;
+              this.seekToWord(word);
+              return;
+            }
+            if (event.shiftKey && this._lastClickIdx != null) {
+              const lo = Math.min(this._lastClickIdx, idx);
+              const hi = Math.max(this._lastClickIdx, idx);
+              const target = !word.active;
+              for (let i = lo; i <= hi; i++) this.words[i].active = target;
+            } else {
+              word.active = !word.active;
+            }
+            this._lastClickIdx = idx;
+            this.seekToWord(word);
+            this.onCutsChanged();
+          },
+
+          onWordMouseDown(idx, event) {
+            if (this.interactionMode === "select") return;
+            if (event.shiftKey) return;
+            this._dragStartIdx = idx;
+            this._dragActive = false;
+            this._dragTargetState = !this.words[idx].active;
+            this._dragOrigStates = this.words.map((w) => w.active);
+          },
+
+          onWordMouseMove(idx) {
+            if (this._dragStartIdx < 0 || this._dragOrigStates === null) return;
+            this._dragActive = true;
+            const lo = Math.min(this._dragStartIdx, idx);
+            const hi = Math.max(this._dragStartIdx, idx);
+            for (let i = 0; i < this.words.length; i++) {
+              this.words[i].active =
+                i >= lo && i <= hi
+                  ? this._dragTargetState
+                  : this._dragOrigStates[i];
+            }
+          },
+
+          onWordMouseUp() {
+            this._dragStartIdx = -1;
+            this._dragOrigStates = null;
+            if (this._dragActive) {
+              // Browsers still emit a click after a drag selection; ignore it
+              // so the edge word does not get toggled a second time.
+              this._suppressWordClick = true;
+              this._dragActive = false;
+              this.onCutsChanged();
+            }
+          },
+
+          selectAll(active) {
+            this.words.forEach((w) => (w.active = active));
+            this.onCutsChanged();
+          },
+
+          seekToWord(word) {
+            const el = this.getMediaElement();
+            if (!el) return;
+            el.currentTime = this.isRenderedPreviewActive()
+              ? this.mapSourceTimeToPreviewTime(word.start)
+              : word.start;
+          },
+
+          getMediaElement() {
+            return this.mode === "video"
+              ? this.$refs.videoEl
+              : this.$refs.audioEl;
+          },
+
+          // ── Playback with skip-over-cuts ───────────────────────
+
+          handlePlaybackTick(event) {
+            const el = event.target;
+            const rawTime = el.currentTime || 0;
+            this.currentTime = this.isRenderedPreviewActive()
+              ? this.mapPreviewTimeToSourceTime(rawTime)
+              : rawTime;
+          },
+
+          onPlay() {
+            if (
+              this.mode === "audio" &&
+              this._audioCtx &&
+              this._audioCtx.state === "suspended"
+            ) {
+              this._audioCtx.resume();
+            }
+            if (this.isRenderedPreviewActive()) {
+              this.stopSkipLoop();
+              return;
+            }
+            this._startSkipLoop();
+          },
+
+          _startSkipLoop() {
+            if (this._skipRaf) return;
+            const tick = () => {
+              const el = this.getMediaElement();
+              if (!el || el.paused) {
+                this._skipRaf = null;
+                return;
+              }
+              this.skipCutsIfNeeded(el);
+              this._skipRaf = requestAnimationFrame(tick);
+            };
+            this._skipRaf = requestAnimationFrame(tick);
+          },
+
+          seekMediaElement(el, time, shouldResume = false) {
+            const target = Math.max(0, time);
+            el.currentTime = target;
+            if (shouldResume && el.paused) {
+              el.play().catch(() => {});
+            }
+          },
+
+          skipCutsIfNeeded(el) {
+            const t = el.currentTime;
+            const segs = this.getKeepSegments();
+            if (!segs.length) {
+              el.pause();
+              return;
+            }
+            const epsilon = PREVIEW_SKIP_EPSILON_S;
+
+            // If we're at the tail of a kept segment, skip early so cut audio does not leak.
+            for (let i = 0; i < segs.length; i++) {
+              const s = segs[i];
+              if (t >= s.start && t < s.end) {
+                if (i < segs.length - 1 && t >= s.end - epsilon) {
+                  this.seekMediaElement(el, segs[i + 1].start, true);
+                }
+                return;
+              }
+              if (
+                i < segs.length - 1 &&
+                t >= s.end - epsilon &&
+                t < segs[i + 1].start
+              ) {
+                this.seekMediaElement(el, segs[i + 1].start, true);
+                return;
+              }
+            }
+
+            // Find the next kept segment that starts after current time
+            for (const s of segs) {
+              if (s.start > t) {
+                this.seekMediaElement(el, s.start, true);
+                return;
+              }
+            }
+
+            // Past all kept segments — stop
+            el.pause();
+          },
+
+          // ── Waveform preview (Web Audio API) ───────────────────
+
+          initWaveformIfNeeded() {
+            if (this.mode !== "audio") return;
+            const audioEl = this.$refs.audioEl;
+            const canvas = this.$refs.waveCanvas;
+            if (!audioEl || !canvas) return;
+
+            const ctx = new (
+              window.AudioContext || window.webkitAudioContext
+            )();
+            const source = ctx.createMediaElementSource(audioEl);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 2048;
+            source.connect(analyser);
+            analyser.connect(ctx.destination);
+
+            this._audioCtx = ctx;
+            this._analyser = analyser;
+
+            const canvasCtx = canvas.getContext("2d");
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = Math.floor(rect.width) || 640;
+            canvas.height = 240;
+            this._waveCtx = canvasCtx;
+
+            this.drawWaveframe();
+          },
+
+          drawWaveframe() {
+            const analyser = this._analyser;
+            const ctx = this._waveCtx;
+            if (!analyser || !ctx) return;
+
+            this._animFrameId = requestAnimationFrame(() =>
+              this.drawWaveframe(),
+            );
+
+            const canvas = ctx.canvas;
+            const w = canvas.width;
+            const h = canvas.height;
+            const bufLen = analyser.frequencyBinCount;
+            const data = new Uint8Array(bufLen);
+
+            if (this._bgImageObj) {
+              ctx.drawImage(this._bgImageObj, 0, 0, w, h);
+            } else {
+              ctx.fillStyle = this.visualizer.bgColor;
+              ctx.fillRect(0, 0, w, h);
+            }
+
+            ctx.strokeStyle = this.visualizer.color;
+            ctx.fillStyle = this.visualizer.color;
+            ctx.lineWidth =
+              this.visualizer.style === "radial"
+                ? Math.max(1, Number(this.visualizer.radialLineWidth) || 1)
+                : 2;
+
+            const style = this.visualizer.style;
+
+            if (style === "bars") {
+              analyser.getByteFrequencyData(data);
+              const barCount = Math.min(bufLen, 128);
+              const barW = w / barCount;
+              for (let i = 0; i < barCount; i++) {
+                const barH = (data[i] / 255) * h * 0.85;
+                ctx.fillRect(i * barW, h - barH, barW - 1, barH);
+              }
+            } else if (style === "line") {
+              analyser.getByteTimeDomainData(data);
+              ctx.beginPath();
+              const slice = w / bufLen;
+              let x = 0;
+              for (let i = 0; i < bufLen; i++) {
+                const y = (data[i] / 128.0) * (h / 2);
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                x += slice;
+              }
+              ctx.stroke();
+            } else if (style === "filled") {
+              analyser.getByteTimeDomainData(data);
+              ctx.beginPath();
+              const slice = w / bufLen;
+              let x = 0;
+              ctx.moveTo(0, h / 2);
+              for (let i = 0; i < bufLen; i++) {
+                const y = (data[i] / 128.0) * (h / 2);
+                ctx.lineTo(x, y);
+                x += slice;
+              }
+              ctx.lineTo(w, h / 2);
+              ctx.closePath();
+              ctx.globalAlpha = 0.45;
+              ctx.fill();
+              ctx.globalAlpha = 1;
+              ctx.stroke();
+            } else {
+              analyser.smoothingTimeConstant = Math.max(
+                0,
+                Math.min(0.95, Number(this.visualizer.radialSmoothing) || 0),
+              );
+              analyser.getByteFrequencyData(data);
+              const cx = w / 2;
+              const cy = h / 2;
+              const minDim = Math.min(w, h);
+              const baseRadius =
+                minDim *
+                Math.max(
+                  0.1,
+                  Math.min(0.48, Number(this.visualizer.radialRadius) || 0.28),
+                );
+              const amplitude =
+                minDim *
+                Math.max(
+                  0.05,
+                  Math.min(
+                    0.45,
+                    Number(this.visualizer.radialAmplitude) || 0.18,
+                  ),
+                );
+              const points = Math.min(bufLen, 180);
+              ctx.beginPath();
+              for (let i = 0; i <= points; i++) {
+                const idx = i % points;
+                const energy = data[idx] / 255;
+                const theta = (idx / points) * Math.PI * 2;
+                const radius = baseRadius + energy * amplitude;
+                const x = cx + Math.cos(theta) * radius;
+                const y = cy + Math.sin(theta) * radius;
+                idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+              }
+              ctx.closePath();
+              ctx.globalAlpha = 0.22;
+              ctx.fill();
+              ctx.globalAlpha = 1;
+              ctx.stroke();
+              ctx.save();
+              ctx.globalCompositeOperation = "destination-out";
+              ctx.beginPath();
+              ctx.arc(cx, cy, baseRadius * 0.78, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          },
+
+          // ── Background image ───────────────────────────────────
+
+          onBgImagePicked(event) {
+            const [file] = event.target.files || [];
+            this.setBgImageBlob(file || null);
+            this.saveSession();
+            if (file) {
+              this.saveBgImageToIDB(file);
+            } else {
+              this.clearBgImageFromIDB();
+            }
+          },
+
+          clearBgImage() {
+            this.setBgImageBlob(null);
+            this.saveSession();
+            this.clearBgImageFromIDB();
+          },
+
+          // ── Export ─────────────────────────────────────────────
+
+          computeLocalCutPlan() {
+            // Build cut ranges from inactive words, then invert to get keep ranges.
+            // This preserves all gaps/silence between words in the output.
+            const padding = Math.max(0, Number(this.cutPaddingS) || 0);
+            const cutRanges = [];
+            for (const w of this.words) {
+              if (w.active) continue;
+              const cs = Math.max(0, w.start - padding);
+              const ce = Math.min(this.mediaDuration, w.end + padding);
+              if (
+                cutRanges.length &&
+                cs <= cutRanges[cutRanges.length - 1].end
+              ) {
+                cutRanges[cutRanges.length - 1].end = Math.max(
+                  cutRanges[cutRanges.length - 1].end,
+                  ce,
+                );
+              } else {
+                cutRanges.push({ start: cs, end: ce });
+              }
+            }
+
+            // Invert cut ranges to produce keep ranges
+            const segments = [];
+            let cursor = 0;
+            for (const c of cutRanges) {
+              if (c.start > cursor) {
+                segments.push({ start: cursor, end: c.start });
+              }
+              cursor = c.end;
+            }
+            if (cursor < this.mediaDuration) {
+              segments.push({ start: cursor, end: this.mediaDuration });
+            }
+            return {
+              segments,
+              cutRanges,
+              source: "local",
+              strategy: "padding",
+            };
+          },
+
+          computeKeepSegments() {
+            return this.computeLocalCutPlan().segments;
+          },
+
+          getKeepSegments() {
+            if (this.cutPlan.segments && this.cutPlan.segments.length) {
+              return this.cutPlan.segments;
+            }
+            return this.computeKeepSegments();
+          },
+
+          async loadAnalysisBufferFromWav(wavBytes) {
+            if (this.mediaDuration > ANALYSIS_MAX_DURATION_S) {
+              this.audioBuffer = null;
+              return;
+            }
+            try {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) {
+                this.audioBuffer = null;
+                return;
+              }
+              const ctx = new AudioCtx();
+              const raw = wavBytes.buffer.slice(
+                wavBytes.byteOffset,
+                wavBytes.byteOffset + wavBytes.byteLength,
+              );
+              this.audioBuffer = await ctx.decodeAudioData(raw);
+              await ctx.close();
+            } catch (_err) {
+              this.audioBuffer = null;
+            }
+          },
+
+          invertCutRanges(cutRanges) {
+            const segments = [];
+            let cursor = 0;
+            for (const c of cutRanges) {
+              if (c.start > cursor) {
+                segments.push({ start: cursor, end: c.start });
+              }
+              cursor = c.end;
+            }
+            if (cursor < this.mediaDuration) {
+              segments.push({ start: cursor, end: this.mediaDuration });
+            }
+            return segments;
+          },
+
+          findLowEnergyTime(searchStart, searchEnd, targetTime) {
+            if (!this.audioBuffer || searchEnd <= searchStart)
+              return targetTime;
+            const channel = this.audioBuffer.getChannelData(0);
+            const sampleRate = this.audioBuffer.sampleRate;
+            const halfWindow = Math.max(
+              1,
+              Math.round(SNAP_RMS_WINDOW_S * sampleRate * 0.5),
+            );
+            const step = Math.max(1, Math.round(SNAP_STEP_S * sampleRate));
+            let bestTime = targetTime;
+            let bestScore = Infinity;
+
+            const startSample = Math.max(
+              0,
+              Math.round(searchStart * sampleRate),
+            );
+            const endSample = Math.min(
+              channel.length - 1,
+              Math.round(searchEnd * sampleRate),
+            );
+            for (
+              let center = startSample;
+              center <= endSample;
+              center += step
+            ) {
+              const lo = Math.max(0, center - halfWindow);
+              const hi = Math.min(channel.length, center + halfWindow);
+              if (hi <= lo) continue;
+
+              let sum = 0;
+              for (let i = lo; i < hi; i++) {
+                const v = channel[i];
+                sum += v * v;
+              }
+              const rms = Math.sqrt(sum / (hi - lo));
+              const time = center / sampleRate;
+              const score = rms + Math.abs(time - targetTime) * 0.35;
+              if (score < bestScore) {
+                bestScore = score;
+                bestTime = time;
+              }
+            }
+
+            return bestTime;
+          },
+
+          snapCutPlanToAudio(plan) {
+            if (
+              !this.audioBuffer ||
+              !plan.cutRanges ||
+              !plan.cutRanges.length
+            ) {
+              return plan;
+            }
+
+            const snappedRanges = [];
+            for (const range of plan.cutRanges) {
+              const rawStart = range.start;
+              const rawEnd = range.end;
+              const snappedStart = this.findLowEnergyTime(
+                Math.max(0, rawStart - SNAP_START_WINDOW_BEFORE_S),
+                Math.min(
+                  this.mediaDuration,
+                  rawStart + SNAP_START_WINDOW_AFTER_S,
+                ),
+                rawStart,
+              );
+              const snappedEnd = this.findLowEnergyTime(
+                Math.max(0, rawEnd - SNAP_END_WINDOW_BEFORE_S),
+                Math.min(this.mediaDuration, rawEnd + SNAP_END_WINDOW_AFTER_S),
+                Math.min(this.mediaDuration, rawEnd + SNAP_END_TARGET_OFFSET_S),
+              );
+              snappedRanges.push({
+                start: Math.max(0, Math.min(snappedStart, snappedEnd - 0.01)),
+                end: Math.min(
+                  this.mediaDuration,
+                  Math.max(snappedEnd, snappedStart + 0.01),
+                ),
+              });
+            }
+
+            snappedRanges.sort((a, b) => a.start - b.start);
+            const merged = [];
+            for (const range of snappedRanges) {
+              if (
+                merged.length &&
+                range.start <= merged[merged.length - 1].end
+              ) {
+                merged[merged.length - 1].end = Math.max(
+                  merged[merged.length - 1].end,
+                  range.end,
+                );
+              } else {
+                merged.push({ start: range.start, end: range.end });
+              }
+            }
+
+            return {
+              segments: this.invertCutRanges(merged),
+              cutRanges: merged,
+              source: plan.source,
+              strategy: plan.strategy + "+silence-snap",
+            };
+          },
+
+          async refreshCutPlan() {
+            const reqId = ++this._cutPlanReqId;
+            if (!this.words.length || !this.mediaDuration) {
+              this.cutPlan = {
+                segments: [],
+                cutRanges: [],
+                source: "local",
+                strategy: "padding",
+              };
+              return;
+            }
+
+            const payload = {
+              duration: this.mediaDuration,
+              padding: Math.max(0, Number(this.cutPaddingS) || 0),
+              strategy: "midpoint",
+              words: this.words.map((w) => ({
+                start: w.start,
+                end: w.end,
+                active: w.active,
+              })),
+            };
+
+            try {
+              const resp = await fetch("/api/cut-plan", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              if (!resp.ok) {
+                let detail = "";
+                try {
+                  detail = await resp.text();
+                } catch (_) {}
+                throw new Error(detail || `cut plan failed (${resp.status})`);
+              }
+              const json = await resp.json();
+              if (reqId !== this._cutPlanReqId) return;
+              this.cutPlan = this.snapCutPlanToAudio({
+                segments: json.segments || [],
+                cutRanges: json.cutRanges || [],
+                source: "server",
+                strategy: json.strategy || "midpoint",
+              });
+            } catch (_err) {
+              if (reqId !== this._cutPlanReqId) return;
+              this.cutPlan = this.snapCutPlanToAudio(
+                this.computeLocalCutPlan(),
+              );
+            }
+          },
+
+          async ensureMediaInFfmpeg() {
+            await this.ensureFfmpeg();
+            // After page reload, ffmpeg FS is empty — re-ingest from IDB
+            const origName = "original" + this.originalExt;
+            try {
+              await this.ffmpeg.readFile(origName);
+            } catch (_) {
+              this.setProgress("Re-loading media into FFmpeg...", 5);
+              const blob = await loadMediaBlob();
+              if (!blob)
+                throw new Error(
+                  "Media file not found. Please re-import your file.",
+                );
+              const { fetchFile } = getFFmpegUtil();
+              await this.ffmpeg.writeFile(origName, await fetchFile(blob));
+            }
+          },
+
+          async startExport() {
+            try {
+              this.errorMessage = "";
+              await this.ensureMediaInFfmpeg();
+              await this.refreshCutPlan();
+              const segments = this.getKeepSegments();
+              if (!segments.length) {
+                this.errorMessage = "Nothing to export — all words are cut.";
+                return;
+              }
+
+              this.state = "exporting";
+
+              if (this.mode === "video") {
+                await this.exportVideo(segments);
+              } else {
+                await this.exportAudioVideo(segments);
+              }
+
+              this.state = "editing";
+              this.setProgress("Done", 100);
+            } catch (err) {
+              console.error("Export error:", err);
+              this.errorMessage = err.message || "Export failed.";
+              this.state = "editing";
+            }
+          },
+
+          async exportVideo(segments) {
+            const origName = "original" + this.originalExt;
+            const n = segments.length;
+
+            const filters = [];
+            let concat = "";
+            for (let i = 0; i < n; i++) {
+              const s = segments[i];
+              filters.push(
+                "[0:v]trim=start=" +
+                  s.start +
+                  ":end=" +
+                  s.end +
+                  ",setpts=PTS-STARTPTS[v" +
+                  i +
+                  "]",
+              );
+              filters.push(
+                "[0:a]atrim=start=" +
+                  s.start +
+                  ":end=" +
+                  s.end +
+                  ",asetpts=PTS-STARTPTS[a" +
+                  i +
+                  "]",
+              );
+              concat += "[v" + i + "][a" + i + "]";
+            }
+            const fc =
+              filters.join(";") +
+              ";" +
+              concat +
+              "concat=n=" +
+              n +
+              ":v=1:a=1[outv][outa]";
+
+            this.setProgress("Encoding video...", 10);
+            await this.ffExec([
+              "-i",
+              origName,
+              "-filter_complex",
+              fc,
+              "-map",
+              "[outv]",
+              "-map",
+              "[outa]",
+              "-c:v",
+              "libx264",
+              "-preset",
+              "medium",
+              "-crf",
+              "18",
+              "-c:a",
+              "aac",
+              "-b:a",
+              "192k",
+              "-movflags",
+              "+faststart",
+              "export.mp4",
+            ]);
+
+            this.setProgress("Preparing download...", 95);
+            const data = await this.ffRead("export.mp4");
+            this.downloadBlob(data, "tv-edit-export.mp4", "video/mp4");
+            await this.ffDelete("export.mp4");
+          },
+
+          async exportAudioVideo(segments) {
+            const origName = "original" + this.originalExt;
+            const n = segments.length;
+
+            // Trim + concat audio
+            const aFilters = [];
+            let aConcat = "";
+            for (let i = 0; i < n; i++) {
+              const s = segments[i];
+              aFilters.push(
+                "[0:a]atrim=start=" +
+                  s.start +
+                  ":end=" +
+                  s.end +
+                  ",asetpts=PTS-STARTPTS[a" +
+                  i +
+                  "]",
+              );
+              aConcat += "[a" + i + "]";
+            }
+            const af =
+              aFilters.join(";") +
+              ";" +
+              aConcat +
+              "concat=n=" +
+              n +
+              ":v=0:a=1[outa]";
+
+            this.setProgress("Trimming audio...", 10);
+            await this.ffExec([
+              "-i",
+              origName,
+              "-filter_complex",
+              af,
+              "-map",
+              "[outa]",
+              "-acodec",
+              "pcm_s16le",
+              "-ar",
+              "44100",
+              "edited_audio.wav",
+            ]);
+
+            // Generate waveform video
+            this.setProgress("Generating waveform video...", 35);
+            const [resW, resH] = this.visualizer.resolution
+              .split("x")
+              .map(Number);
+            const modeMap = {
+              bars: "p2p",
+              line: "line",
+              filled: "cline",
+              radial: "line",
+            };
+            const swMode = modeMap[this.visualizer.style] || "line";
+            const waveColor = this.visualizer.color.replace("#", "0x");
+
+            let args;
+            if (this.visualizer.bgImage) {
+              const { fetchFile: fetchF } = getFFmpegUtil();
+              await this.ffmpeg.writeFile(
+                "bg_img.png",
+                await fetchF(this.visualizer.bgImage),
+              );
+              const fc =
+                "[1:a]showwaves=s=" +
+                resW +
+                "x" +
+                resH +
+                ":mode=" +
+                swMode +
+                ":colors=" +
+                waveColor +
+                ":rate=25,format=yuva420p[wave];" +
+                "[0:v]scale=" +
+                resW +
+                ":" +
+                resH +
+                ",loop=-1:1:0[bg];" +
+                "[bg][wave]overlay=format=auto[outv]";
+              args = [
+                "-i",
+                "bg_img.png",
+                "-i",
+                "edited_audio.wav",
+                "-filter_complex",
+                fc,
+                "-map",
+                "[outv]",
+                "-map",
+                "1:a",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "18",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-shortest",
+                "export.mp4",
+              ];
+            } else {
+              const bgHex = this.visualizer.bgColor.replace("#", "0x");
+              const fc =
+                "[1:a]showwaves=s=" +
+                resW +
+                "x" +
+                resH +
+                ":mode=" +
+                swMode +
+                ":colors=" +
+                waveColor +
+                ":rate=25,format=yuva420p[wave];" +
+                "[0:v][wave]overlay=format=auto[outv]";
+              args = [
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=" + bgHex + ":s=" + resW + "x" + resH + ":r=25",
+                "-i",
+                "edited_audio.wav",
+                "-filter_complex",
+                fc,
+                "-map",
+                "[outv]",
+                "-map",
+                "1:a",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "18",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-shortest",
+                "export.mp4",
+              ];
+            }
+
+            await this.ffExec(args);
+
+            this.setProgress("Preparing download...", 95);
+            const data = await this.ffRead("export.mp4");
+            this.downloadBlob(data, "tv-edit-export.mp4", "video/mp4");
+            await this.ffDelete("export.mp4");
+            await this.ffDelete("edited_audio.wav");
+            if (this.visualizer.bgImage) await this.ffDelete("bg_img.png");
+          },
+
+          async renderCutPreview() {
+            try {
+              this.errorMessage = "";
+              await this.ensureMediaInFfmpeg();
+              await this.refreshCutPlan();
+              const segments = this.getKeepSegments();
+              if (!segments.length) {
+                this.errorMessage = "Nothing to preview — all words are cut.";
+                return;
+              }
+
+              const signature = this.buildSegmentsSignature(segments);
+              if (
+                this.renderedPreviewUrl &&
+                this.previewSignature === signature
+              ) {
+                this.previewRenderState = "ready";
+                this.useRenderedPreview = true;
+                return;
+              }
+
+              this.previewRenderState = "rendering";
+              this.useRenderedPreview = false;
+              this.stopSkipLoop();
+              const origName = "original" + this.originalExt;
+              const n = segments.length;
+
+              if (this.mode === "video") {
+                const filters = [];
+                let concat = "";
+                for (let i = 0; i < n; i++) {
+                  const s = segments[i];
+                  filters.push(
+                    "[0:v]trim=start=" +
+                      s.start +
+                      ":end=" +
+                      s.end +
+                      ",setpts=PTS-STARTPTS[v" +
+                      i +
+                      "]",
+                  );
+                  filters.push(
+                    "[0:a]atrim=start=" +
+                      s.start +
+                      ":end=" +
+                      s.end +
+                      ",asetpts=PTS-STARTPTS[a" +
+                      i +
+                      "]",
+                  );
+                  concat += "[v" + i + "][a" + i + "]";
+                }
+                const fc =
+                  filters.join(";") +
+                  ";" +
+                  concat +
+                  "concat=n=" +
+                  n +
+                  ":v=1:a=1[outv][outa]";
+                await this.ffExec([
+                  "-i",
+                  origName,
+                  "-filter_complex",
+                  fc,
+                  "-map",
+                  "[outv]",
+                  "-map",
+                  "[outa]",
+                  "-c:v",
+                  "libx264",
+                  "-preset",
+                  "ultrafast",
+                  "-crf",
+                  "28",
+                  "-c:a",
+                  "aac",
+                  "-b:a",
+                  "96k",
+                  "-movflags",
+                  "+faststart",
+                  "preview-cut.mp4",
+                ]);
+                const data = await this.ffRead("preview-cut.mp4");
+                if (this.renderedPreviewUrl) {
+                  URL.revokeObjectURL(this.renderedPreviewUrl);
+                }
+                this.renderedPreviewUrl = URL.createObjectURL(
+                  new Blob([data.buffer], { type: "video/mp4" }),
+                );
+                await this.ffDelete("preview-cut.mp4");
+              } else {
+                const filters = [];
+                let concat = "";
+                for (let i = 0; i < n; i++) {
+                  const s = segments[i];
+                  filters.push(
+                    "[0:a]atrim=start=" +
+                      s.start +
+                      ":end=" +
+                      s.end +
+                      ",asetpts=PTS-STARTPTS[a" +
+                      i +
+                      "]",
+                  );
+                  concat += "[a" + i + "]";
+                }
+                const fc =
+                  filters.join(";") +
+                  ";" +
+                  concat +
+                  "concat=n=" +
+                  n +
+                  ":v=0:a=1[outa]";
+                await this.ffExec([
+                  "-i",
+                  origName,
+                  "-filter_complex",
+                  fc,
+                  "-map",
+                  "[outa]",
+                  "-acodec",
+                  "pcm_s16le",
+                  "-ar",
+                  "44100",
+                  "preview-cut.wav",
+                ]);
+                const data = await this.ffRead("preview-cut.wav");
+                if (this.renderedPreviewUrl) {
+                  URL.revokeObjectURL(this.renderedPreviewUrl);
+                }
+                this.renderedPreviewUrl = URL.createObjectURL(
+                  new Blob([data.buffer], { type: "audio/wav" }),
+                );
+                await this.ffDelete("preview-cut.wav");
+              }
+
+              this.renderedPreviewTimeline =
+                this.buildPreviewTimeline(segments);
+              this.previewSignature = signature;
+              this.previewRenderState = "ready";
+              this.useRenderedPreview = true;
+              this.currentTime = 0;
+
+              await nextTick();
+              if (this.mode === "audio" && !this._audioCtx) {
+                this.initWaveformIfNeeded();
+              }
+              const el = this.getMediaElement();
+              if (el) {
+                el.pause();
+                el.currentTime = 0;
+                el.load?.();
+              }
+            } catch (err) {
+              console.error("Preview render error:", err);
+              this.errorMessage = err.message || "Failed to render preview.";
+              this.previewRenderState = this.renderedPreviewUrl
+                ? "stale"
+                : "idle";
+            }
+          },
+
+          downloadBlob(data, filename, mime) {
+            const blob = new Blob([data.buffer], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 15000);
+          },
+
+          // ── Reset & cleanup ────────────────────────────────────
+
+          resetApp() {
+            this.cleanup();
+            this.clearSession();
+            this.state = "empty";
+            this.mode = "video";
+            this.importProgress = { step: "Idle", percent: 0 };
+            this.originalFileName = "";
+            this.originalExt = "";
+            this.proxyUrl = "";
+            this.audioBuffer = null;
+            this.audioUrl = "";
+            this.words = [];
+            this.hideCuts = false;
+            this.interactionMode = "cut";
+            this.cutPaddingS = DEFAULT_SEGMENT_PAD_S;
+            this.cutPlan = {
+              segments: [],
+              cutRanges: [],
+              source: "local",
+              strategy: "padding",
+            };
+            this.renderedPreviewTimeline = [];
+            this.previewRenderState = "idle";
+            this.previewSignature = "";
+            this.useRenderedPreview = false;
+            this.audioBuffer = null;
+            this.currentTime = 0;
+            this.errorMessage = "";
+            this.selectedFile = null;
+            this.mediaDuration = 0;
+            this.visualizer.bgImage = null;
+            this.visualizer.style = "bars";
+            this.visualizer.color = "#4f46e5";
+            this.visualizer.bgColor = "#000000";
+            this.visualizer.resolution = "1920x1080";
+            this.visualizer.radialRadius = 0.28;
+            this.visualizer.radialLineWidth = 3;
+            this.visualizer.radialAmplitude = 0.18;
+            this.visualizer.radialSmoothing = 0.35;
+            this._bgImageObj = null;
+            this._lastClickIdx = null;
+          },
+
+          cleanup() {
+            this.stopProgressPulse();
+            if (this._previewRenderTimer) {
+              clearTimeout(this._previewRenderTimer);
+              this._previewRenderTimer = null;
+            }
+            if (this.proxyUrl) {
+              URL.revokeObjectURL(this.proxyUrl);
+              this.proxyUrl = "";
+            }
+            if (this.audioUrl) {
+              URL.revokeObjectURL(this.audioUrl);
+              this.audioUrl = "";
+            }
+            if (this.renderedPreviewUrl) {
+              URL.revokeObjectURL(this.renderedPreviewUrl);
+              this.renderedPreviewUrl = "";
+            }
+            if (this._bgImageUrl) {
+              URL.revokeObjectURL(this._bgImageUrl);
+              this._bgImageUrl = "";
+            }
+            this.resetWavePreview();
+            this.stopSkipLoop();
+          },
+
+          // ── Session persistence ────────────────────────────────
+
+          saveSession() {
+            try {
+              const session = {
+                words: this.words,
+                originalFileName: this.originalFileName,
+                originalExt: this.originalExt,
+                mode: this.mode,
+                mediaDuration: this.mediaDuration,
+                hideCuts: this.hideCuts,
+                interactionMode: this.interactionMode,
+                cutPaddingS: Math.max(0, Number(this.cutPaddingS) || 0),
+                visualizer: {
+                  style: this.visualizer.style,
+                  color: this.visualizer.color,
+                  bgColor: this.visualizer.bgColor,
+                  resolution: this.visualizer.resolution,
+                  radialRadius: this.visualizer.radialRadius,
+                  radialLineWidth: this.visualizer.radialLineWidth,
+                  radialAmplitude: this.visualizer.radialAmplitude,
+                  radialSmoothing: this.visualizer.radialSmoothing,
+                },
+              };
+              localStorage.setItem("tv-edit-session", JSON.stringify(session));
+            } catch (e) {
+              console.warn("Failed to save session:", e);
+            }
+          },
+
+          async saveMediaToIDB() {
+            try {
+              let blob = null;
+              if (this.mode === "video" && this.proxyUrl) {
+                const resp = await fetch(this.proxyUrl);
+                blob = await resp.blob();
+              } else if (this.mode === "audio" && this.audioUrl) {
+                const resp = await fetch(this.audioUrl);
+                blob = await resp.blob();
+              }
+              if (blob) await saveMediaBlob(blob);
+            } catch (e) {
+              console.warn("Failed to save media to IndexedDB:", e);
+            }
+          },
+
+          async saveBgImageToIDB(blob) {
+            try {
+              await saveAssetBlob("background-image", blob);
+            } catch (e) {
+              console.warn("Failed to save background image:", e);
+            }
+          },
+
+          async clearBgImageFromIDB() {
+            try {
+              await deleteAssetBlob("background-image");
+            } catch (e) {
+              console.warn("Failed to clear background image:", e);
+            }
+          },
+
+          setBgImageBlob(blob) {
+            this.visualizer.bgImage = blob || null;
+            this._bgImageObj = null;
+            if (this._bgImageUrl) {
+              URL.revokeObjectURL(this._bgImageUrl);
+              this._bgImageUrl = "";
+            }
+            if (!blob) return;
+
+            const img = new Image();
+            const url = URL.createObjectURL(blob);
+            this._bgImageUrl = url;
+            img.onload = () => {
+              this._bgImageObj = img;
+            };
+            img.src = url;
+          },
+
+          async restoreSession() {
+            try {
+              this.clearRenderedPreview();
+              const raw = localStorage.getItem("tv-edit-session");
+              if (!raw) return;
+
+              const session = JSON.parse(raw);
+              if (!session.words || !session.words.length) return;
+
+              const blob = await loadMediaBlob();
+              if (!blob) return;
+
+              this.words = session.words;
+              this.originalFileName = session.originalFileName || "";
+              this.originalExt = session.originalExt || "";
+              this.mode = session.mode || "video";
+              this.mediaDuration = session.mediaDuration || 0;
+              this.hideCuts = session.hideCuts || false;
+              this.interactionMode = session.interactionMode || "cut";
+              this.cutPaddingS = Math.max(
+                0,
+                Number(session.cutPaddingS ?? DEFAULT_SEGMENT_PAD_S) || 0,
+              );
+              if (session.visualizer) {
+                this.visualizer.style = session.visualizer.style || "bars";
+                this.visualizer.color = session.visualizer.color || "#4f46e5";
+                this.visualizer.bgColor =
+                  session.visualizer.bgColor || "#000000";
+                this.visualizer.resolution =
+                  session.visualizer.resolution || "1920x1080";
+                this.visualizer.radialRadius = Math.max(
+                  0.1,
+                  Number(session.visualizer.radialRadius ?? 0.28) || 0.28,
+                );
+                this.visualizer.radialLineWidth = Math.max(
+                  1,
+                  Number(session.visualizer.radialLineWidth ?? 3) || 3,
+                );
+                this.visualizer.radialAmplitude = Math.max(
+                  0.05,
+                  Number(session.visualizer.radialAmplitude ?? 0.18) || 0.18,
+                );
+                this.visualizer.radialSmoothing = Math.max(
+                  0,
+                  Number(session.visualizer.radialSmoothing ?? 0.35) || 0.35,
+                );
+              }
+              this.setBgImageBlob(await loadAssetBlob("background-image"));
+
+              const url = URL.createObjectURL(blob);
+              if (this.mode === "video") {
+                this.proxyUrl = url;
+              } else {
+                this.audioUrl = url;
+              }
+
+              this.state = "editing";
+              await this.refreshCutPlan();
+              this.schedulePreviewRender(0);
+
+              if (this.mode === "audio") {
+                await nextTick();
+                this.initWaveformIfNeeded();
+              }
+            } catch (e) {
+              console.warn("Failed to restore session:", e);
+            }
+          },
+
+          clearSession() {
+            localStorage.removeItem("tv-edit-session");
+            clearMediaDB().catch(() => {});
+          },
+        },
+
+        mounted() {
+          this.restoreSession();
+        },
+      }).mount("#app");
+    </script>
+  </body>
+</html>
