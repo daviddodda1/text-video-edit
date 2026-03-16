@@ -50,11 +50,10 @@ http://127.0.0.1:8000
 `serve.sh`:
 
 - uses `.venv/bin/python`
+- creates `.venv` automatically if it does not exist yet
 - checks that required Python packages are installed in the venv
 - installs missing `numpy` / `whisperx` into the venv if needed
 - starts `server.py`
-
-If `.venv` does not exist yet, the script will stop and tell you to create it first.
 
 ## Typical workflow
 
